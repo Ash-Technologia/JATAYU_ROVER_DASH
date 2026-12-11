@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>JATAYU // CONTROL CENTRE</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%230369A1'/%3E%3Cpath d='M18 7L6 15l7 2-3 9 8-5 8 5-3-9 7-2L18 7z' fill='%23fff'/%3E%3Ccircle cx='18' cy='16' r='2.2' fill='%23F59E0B'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+<!-- BOOT SCREEN -->
+<div id="boot" role="dialog" aria-modal="true" aria-labelledby="bootTitle">
+  <div class="boot-card">
+    <div class="boot-left">
+      <div style="display:flex;align-items:center;gap:14px">
+        <svg viewBox="0 0 40 40" width="42" height="42" aria-hidden="true">
+          <defs><linearGradient id="jGradB" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0369A1"/><stop offset="100%" stop-color="#0EA5E9"/></linearGradient></defs>
+          <rect width="40" height="40" rx="9" fill="url(#jGradB)"/>
+          <path d="M20 7L6 16.5l8 2.2-3.5 11.3L20 24l9.5 6-3.5-11.3 8-2.2L20 7z" fill="#FFFFFF"/>
+          <circle cx="20" cy="18" r="2.6" fill="#F59E0B"/>
+        </svg>
+        <div>
+          <h1 id="bootTitle" class="boot-word">JATAYU</h1>
+          <div class="micro" style="color:var(--ac);margin-top:2px">MINE SAFETY ROVER // WEBGL2 3D DIGITAL TWIN</div>
+        </div>
+      </div>
+      <div class="boot-3d-wrap"><canvas id="c3d-boot"></canvas></div>
+      <div class="n" style="display:flex;justify-content:space-between;font-size:12px;color:var(--t2)">
+        <span id="bootHost">TARGET: —</span>
+        <span>GENERIC 3D CAD MODEL</span>
+      </div>
+    </div>
+    <div class="boot-right">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="micro">Initialization Sequence</span>
+        <span id="bootStageTag" class="badge in n">INITIALIZING</span>
+      </div>
+      <div id="seg" class="seg7" aria-hidden="true"></div>
+      <ol id="stages" class="st-list" aria-live="polite"></ol>
+      <div id="bmsg" class="na" role="status" aria-live="polite" style="font-size:12.5px"></div>
+      <div id="blog" class="term n" aria-live="polite"></div>
+      <div class="btns" style="margin-top:auto">
+        <button id="retry" class="btn pri" style="display:none">Retry now</button>
+        <button id="skip" class="btn">Open dashboard</button>
+        <button id="bootReplay" class="btn">Load replay file</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOP HEADER -->
+<header class="hdr">
+  <div class="brand">
+    <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true" style="flex-shrink:0">
+      <defs><linearGradient id="jGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0369A1"/><stop offset="100%" stop-color="#0EA5E9"/></linearGradient></defs>
+      <rect width="36" height="36" rx="8" fill="url(#jGrad)"/>
+      <path d="M18 6.5L5.5 15l7.2 2-3.2 10L18 21.6l8.5 5.4-3.2-10 7.2-2L18 6.5z" fill="#FFFFFF"/>
+      <circle cx="18" cy="16.2" r="2.3" fill="#F59E0B"/>
+    </svg>
+    <div>
+      <div class="brand-title">JATAYU // CONTROL CENTRE</div>
+      <div class="micro" style="color:var(--ac);font-size:10px">MINE SAFETY ROVER · 3D TELEMETRY</div>
+    </div>
+  </div>
+  <nav id="topNav" class="nav" aria-label="Primary navigation">
+    <button data-view="overview" class="active">Overview</button>
+    <button data-view="drive">Drive</button>
+    <button data-view="sensors">Sensors</button>
+    <button data-view="telemetry">Telemetry</button>
+    <button data-view="events">Events</button>
+    <button data-view="system">System</button>
+  </nav>
+  <span class="sp"></span>
+  <span id="link" class="badge"><span class="live-dot"></span>CONNECTING</span>
+  <div class="hdr-stats n">
+    <span>RTT <b id="rtt">—</b></span>
+    <span>UP <b id="up">—</b></span>
+    <span>SESSION <b id="mission">00:00</b></span>
+  </div>
+  <div class="estop-guard"><button id="estop" class="estop-btn" aria-label="Emergency stop">E-STOP</button></div>
+</header>
+
+<div id="replayBar" class="banner-replay" style="display:none" role="status">
+  <b>REPLAY — recorded data, not live</b>
+  <span id="repMeta" class="n"></span>
+  <button id="repPlay" class="btn" style="height:30px;padding:0 12px">Play</button>
+  <input id="repScrub" type="range" min="0" max="0" value="0" aria-label="Replay position">
+  <select id="repSpeed" aria-label="Replay speed">
+    <option value="0.5">0.5x</option>
+    <option value="1" selected>1x</option>
+    <option value="2">2x</option>
+    <option value="5">5x</option>
+  </select>
+  <button id="repExit" class="btn" style="height:30px;padding:0 12px">Exit replay</button>
+</div>
+<div id="ban" class="banner-warn" style="display:none" role="alert"></div>
+
+<main id="main">
+  <!-- OVERVIEW: FULL-BLEED 3D HERO + SCROLLABLE READINESS -->
+  <section class="view-pane" data-views="overview">
+    <div class="hero-3d">
+      <canvas id="c3d"></canvas>
+      <div class="hud-tl">
+        <span id="ovState" class="badge">AWAITING TELEMETRY</span>
+        <span id="ovWhy" class="hud-hint n">—</span>
+        <div style="display:flex;gap:6px;pointer-events:auto">
+          <button id="bResetCam" class="btn" style="height:28px;font-size:11px;padding:0 10px">Reset 3D View</button>
+          <span class="hud-hint n">DRAG TO ORBIT · SCHEMATIC SONAR CONE</span>
+        </div>
+      </div>
+
+      <div class="hud-tr">
+        <div class="glass-card">
+          <div class="card-h"><span class="micro">Mine Atmosphere (Raw ADC, Not PPM)</span><span id="gasBadge" class="badge">—</span></div>
+          <div id="gasMini"></div>
+          <div class="na" style="font-size:11px;margin-top:6px">Experimental raw ADC placeholders — not ppm.</div>
+        </div>
+        <div class="glass-card">
+          <div class="card-h"><span class="micro">Radio &amp; Safety</span><span id="ovTxBadge" class="badge">—</span></div>
+          <div class="kv"><span>Control Mode</span><span id="mode" class="v">—</span></div>
+          <div class="kv"><span>Controller</span><span id="own" class="v">—</span></div>
+          <div class="kv"><span>Armed (Dash)</span><span id="arm" class="v">—</span></div>
+          <div class="kv"><span>iBUS Link</span><span id="ibvMini" class="v">—</span></div>
+        </div>
+      </div>
+
+      <div class="hud-bl">
+        <div class="glass-card"><div class="micro">Left Cmd PWM</div><div id="lv" class="kpi-v n v">—</div><div class="kpi-sub">Commanded, not speed</div></div>
+        <div class="glass-card"><div class="micro">Right Cmd PWM</div><div id="rv" class="kpi-v n v">—</div><div class="kpi-sub">Commanded, not speed</div></div>
+        <div class="glass-card"><div class="micro">Ultrasonic Dist</div><div id="distMini" class="kpi-v n v">—</div><div id="osnMini" class="kpi-sub">—</div></div>
+        <div class="glass-card"><div class="micro">Chassis Tilt</div><div id="tiltMini" class="kpi-v n v">—</div><div class="kpi-sub">MPU6050 scalar tilt</div></div>
+      </div>
+    </div>
+
+    <div class="scroll-deck">
+      <div class="card reveal">
+        <div class="card-h"><span class="micro">Pre-Drive Readiness</span></div>
+        <div id="ready"></div>
+      </div>
+      <div class="card reveal">
+        <div class="card-h"><span class="micro">Per-Sensor Freshness &amp; Health</span></div>
+        <div id="sh"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DRIVE WORKSTATION -->
+  <section class="view-pane" data-views="drive">
+    <div class="drv-grid">
+      <div class="card">
+        <div class="card-h"><span class="micro">Control Authorization</span><span id="drvArmBadge" class="badge">—</span></div>
+        <div class="gate">
+          <div class="kv"><span>1. Ownership</span><span id="drvOwn" class="n">—</span></div>
+          <div class="btns"><button id="bAcq" class="btn pri">Acquire control</button><button id="bRel" class="btn">Release</button></div>
+        </div>
+        <div class="gate">
+          <div class="kv"><span>2. Drive Mode</span><span id="drvMode" class="n">—</span></div>
+          <div class="btns"><button id="bMode" class="btn">Switch to Dashboard</button></div>
+        </div>
+        <div class="gate">
+          <div class="kv"><span>3. Arming &amp; E-Stop</span><span id="drvEst" class="n">—</span></div>
+          <div class="btns"><button id="bArm" class="btn pri">Arm</button><button id="bClr" class="btn">Clear E-stop</button></div>
+        </div>
+        <div class="kv" style="margin-top:10px"><span>Speed Cap</span><span id="limv" class="n">—</span></div>
+        <input type="range" id="lim" min="10" max="100" step="5" value="50" style="width:100%;accent-color:var(--ac)" aria-label="Speed limit">
+        <div class="btns" style="margin-top:10px">
+          <button id="bWake" class="btn">Wake lock: off</button>
+          <span id="gpState" class="na" style="font-size:11.5px;align-self:center">Gamepad: none</span>
+        </div>
+        <div id="ackm" class="n" style="font-size:11.5px;min-height:18px;margin-top:6px;color:var(--ac)"></div>
+      </div>
+
+      <div class="gimbal-stage">
+        <div style="position:absolute;top:14px;left:18px" class="micro">Machined Drive Gimbal</div>
+        <div id="hbBadge" style="position:absolute;top:12px;right:18px" class="badge">—</div>
+        <div id="pad" class="gimbal-outer" tabindex="0" aria-label="Drive pad">
+          <div class="gimbal-ring">
+            <div class="cross-v"></div><div class="cross-h"></div>
+            <div class="gimbal-dead"></div>
+            <div id="knob" class="gimbal-puck"></div>
+          </div>
+        </div>
+        <div class="gimbal-nums">
+          <div><div class="micro">Throttle</div><div id="padThr" class="n" style="font-size:30px;font-weight:800">0%</div></div>
+          <div><div class="micro">Steering</div><div id="padStr" class="n" style="font-size:30px;font-weight:800">0%</div></div>
+        </div>
+        <div class="na" style="font-size:12px;margin-top:8px">Hold pad, WASD / Arrows, or Gamepad · Release or blur zeroes</div>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between">
+        <div>
+          <div class="card-h"><span class="micro">Live Rover Drive Visual</span><span class="n" style="font-size:10.5px;color:var(--t3)">PWM (NO ENCODERS)</span></div>
+          <canvas id="driveCanvas" style="width:100%;height:168px;display:block;border:1px solid var(--bd);border-radius:8px;background:var(--sf2);margin-bottom:10px"></canvas>
+          <div class="pwm-cols">
+            <div class="pwm-box"><div class="micro">Left</div><div class="pwm-v"><div class="z"></div><div id="lb" class="f"></div></div><div id="lv2" class="n v" style="font-size:20px;font-weight:800">—</div></div>
+            <div class="pwm-box"><div class="micro">Right</div><div class="pwm-v"><div class="z"></div><div id="rb" class="f"></div></div><div id="rv2" class="n v" style="font-size:20px;font-weight:800">—</div></div>
+          </div>
+          <div class="kv"><span>TX Permission (CH5)</span><span id="drvTx" class="n">—</span></div>
+          <div class="kv"><span>Obstacle Guard</span><span id="drvObs" class="n">—</span></div>
+        </div>
+        <div class="estop-guard" style="width:100%;margin-top:8px"><button id="drvEstop" class="estop-btn" style="width:100%;height:44px">EMERGENCY STOP (SPACE)</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SENSORS -->
+  <section class="view-pane" data-views="sensors">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-h"><span class="micro">Orientation &amp; Tilt (MPU6050)</span></div>
+        <div class="kv"><span>Tilt from upright</span><span id="tilt" class="n v">—</span></div>
+        <div class="bar"><i id="tiltb"></i><b id="tiltm"></b></div>
+        <div class="kv"><span>Accel x/y/z (m/s²)</span><span id="acc" class="n v">—</span></div>
+        <div class="kv"><span>Gyro x/y/z (rad/s)</span><span id="gyr" class="n v">—</span></div>
+        <div class="kv"><span>MPU Temp</span><span id="mt" class="n v">—</span></div>
+        <div class="kv"><span>Peak tilt (session)</span><span id="ptilt" class="n">—</span></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span class="micro">Proximity (HC-SR04)</span></div>
+        <div class="kv"><span>Distance</span><span id="dist" class="n v big">—</span></div>
+        <div class="bar"><i id="distb"></i><b id="distm"></b></div>
+        <div class="kv"><span>Obstacle sensing</span><span id="osn" class="v">—</span></div>
+        <div class="kv"><span>Min distance (session)</span><span id="mind" class="n">—</span></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span class="micro">Gas (Raw ADC Counts, Not PPM)</span></div>
+        <div id="gas"></div>
+        <div class="na" style="font-size:11.5px;margin-top:8px">Thresholds are uncalibrated, experimental placeholders.</div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span class="micro">Radio (FlySky iBUS)</span></div>
+        <div class="kv"><span>Link</span><span id="ibv" class="v">—</span></div>
+        <div class="kv"><span>Frames / rate / age</span><span id="ibn" class="n v">—</span></div>
+        <div id="chs"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TELEMETRY & REPLAY -->
+  <section class="view-pane" data-views="telemetry">
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-h"><span class="micro">Live Graph (Real Samples, Last 5 Min)</span></div>
+      <div class="btns" id="gsel"></div>
+      <canvas id="cv" style="width:100%;height:210px;display:block"></canvas>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-h"><span class="micro">Comms Diagnostics</span></div>
+        <div class="kv"><span>Telemetry rate</span><span id="trate" class="n">—</span></div>
+        <div class="kv"><span>Packet loss (seq gaps)</span><span id="loss" class="n">—</span></div>
+        <div class="kv"><span>Latency (ping RTT)</span><span id="lat" class="n">—</span></div>
+        <div class="kv"><span>Sequence / Boot ID</span><span id="seqb" class="n">—</span></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span class="micro">Session Recording &amp; Replay</span></div>
+        <div class="kv"><span>Recorded samples</span><span id="recCnt" class="n">0</span></div>
+        <div class="btns">
+          <button id="bSaveRep" class="btn">Export session JSON</button>
+          <button id="bLoadRep" class="btn pri">Load replay JSON</button>
+          <button id="bCsv" class="btn">Export CSV</button>
+          <button id="bPrint" class="btn">Print report</button>
+        </div>
+        <input type="file" id="repFile" accept=".json,application/json" style="display:none">
+      </div>
+    </div>
+  </section>
+
+  <!-- EVENTS & REPORT -->
+  <section class="view-pane" data-views="events">
+    <div class="grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-h"><span class="micro">Safety Incident Timeline</span></div>
+        <div id="incidents" class="n logbox"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span class="micro">Session Report</span></div>
+        <div id="report"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="micro">Event Log</span></div>
+      <div id="log" class="n logbox"></div>
+    </div>
+  </section>
+
+  <!-- SYSTEM -->
+  <section class="view-pane" data-views="system">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-h"><span class="micro">System Health</span></div>
+        <div class="kv"><span>Firmware / boot ID</span><span id="fw" class="n">—</span></div>
+        <div class="kv"><span>Reset reason</span><span id="rst">—</span></div>
+        <div class="kv"><span>Free heap / min</span><span id="heap" class="n v">—</span></div>
+        <div class="kv"><span>Loop rate / max loop</span><span id="loop" class="n v">—</span></div>
+        <div class="kv"><span>WiFi clients</span><span id="cli" class="n v">—</span></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span class="micro">Firmware Configuration (From Hello)</span></div>
+        <div id="cfg"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- MOBILE CONTROLS -->
+<div id="mobBar" aria-label="Mobile quick controls">
+  <div class="estop-guard" style="flex:1"><button id="mobEstop" class="estop-btn" style="width:100%;height:44px">E-STOP</button></div>
+  <button id="mobMode" class="btn" style="flex:1;height:50px">Mode: —</button>
+</div>
+<nav id="mobTabs" aria-label="Mobile navigation">
+  <button data-view="drive">Drive</button>
+  <button data-view="overview" class="active">Overview</button>
+  <button data-view="sensors">Sensors</button>
+  <button data-view="telemetry">Telemetry</button>
+  <button data-view="events">Events</button>
+  <button data-view="system">System</button>
+</nav>
+
+<footer>
+  <span id="fc">Connection: —</span>
+  <span id="fo">Owner: —</span>
+  <span id="ff">Firmware: —</span>
+  <span id="fs">Safety: —</span>
+  <span class="na">Browser E-STOP is not a substitute for physical power cut-off.</span>
+</footer>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
