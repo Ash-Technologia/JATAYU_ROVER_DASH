@@ -49,6 +49,14 @@ let replayIdx = 0;
 let replayPlaying = false;
 let replayTimer: number | null = null;
 let replaySpeed = 1;
+let demoActive = false;
+let demoPaused = false;
+let demoTimer: number | null = null;
+let demoTick = 0;
+let demoLimit = 65;
+let demoArmed = true;
+let demoEstop = false;
+let demoMode = 1;
 let wakeLock: WakeLockSentinel | null = null;
 
 const graphBuf = createGraphBuffer();
@@ -136,6 +144,7 @@ $("retry").onclick = () => {
 };
 $("skip").onclick = () => finishBoot();
 $("bootReplay").onclick = () => $<HTMLInputElement>("repFile").click();
+$("bootDemo").onclick = () => enterDemo();
 
 function finishBoot(): void {
   booted = true;
@@ -149,9 +158,9 @@ function finishBoot(): void {
   }, 220);
 }
 
-// ---- Transport Layer (blocks ALL outbound commands in Replay Mode)
+// ---- Transport Layer (blocks ALL outbound commands in Replay/Demo Mode)
 function send(cmd: string): void {
-  if (replayActive) return;
+  if (replayActive || demoActive) return;
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(cmd);
 }
 
@@ -162,7 +171,7 @@ function setBadge(id: string, text: string, cls: string, liveDot = false): void 
 }
 
 function connect(): void {
-  if (replayActive) return;
+  if (replayActive || demoActive) return;
   att++;
   failed = false;
   $("retry").style.display = "none";
@@ -206,7 +215,7 @@ function connect(): void {
   socket.onmessage = (e) => handleInbound(String(e.data));
 
   socket.onclose = () => {
-    if (ws !== socket || replayActive) return;
+    if (ws !== socket || replayActive || demoActive) return;
     clearTimeout(connTimer);
     setBadge("link", "DISCONNECTED", "cr");
     rover3dMain.updateState({ connected: false });
@@ -551,8 +560,8 @@ function renderTelemetry(m: TelMsg, isReplay: boolean): void {
     .map(([k, v]) => `<div class="kv"><span>${k}</span><span class="n">${v}</span></div>`)
     .join("");
 
-  const mine = !isReplay && m.own === cid;
-  const ok = !isReplay && !!H && !H.bad;
+  const mine = (!isReplay && m.own === cid) || demoActive;
+  const ok = (!isReplay && !!H && !H.bad) || demoActive;
   ($("bAcq") as HTMLButtonElement).disabled = !ok || mine || m.own !== 0;
   ($("bRel") as HTMLButtonElement).disabled = !mine;
   ($("bMode") as HTMLButtonElement).disabled = !mine || !!m.est;
@@ -568,7 +577,7 @@ function renderTelemetry(m: TelMsg, isReplay: boolean): void {
 
 // ---- Stale, rate & mission timers
 window.setInterval(() => {
-  if (replayActive) {
+  if (replayActive || demoActive) {
     $("main").classList.remove("stale");
     return;
   }
@@ -578,10 +587,10 @@ window.setInterval(() => {
 }, 500);
 
 window.setInterval(() => {
-  if (replayActive) return;
+  if (replayActive || demoActive) return;
   const c = rxc;
   window.setTimeout(() => {
-    if (!replayActive) $("trate").textContent = `${((rxc - c) / 2).toFixed(1)} Hz`;
+    if (!replayActive && !demoActive) $("trate").textContent = `${((rxc - c) / 2).toFixed(1)} Hz`;
   }, 2000);
 }, 4000);
 
@@ -594,6 +603,12 @@ window.setInterval(() => {
 
 // ---- Controls
 function triggerEstop(): void {
+  if (demoActive) {
+    demoEstop = true;
+    demoArmed = false;
+    addEventLog(demoTick * 100, "DEMO: E-STOP latched (simulated)");
+    return;
+  }
   send("E");
   send("E");
 }
@@ -614,14 +629,37 @@ $("bAcq").onclick = () => {
   send(`A,${p}`);
 };
 $("bRel").onclick = () => send("R");
-$("bArm").onclick = () => send("Y");
-$("bClr").onclick = () => send("C");
+$("bArm").onclick = () => {
+  if (demoActive) {
+    if (!demoEstop) {
+      demoArmed = true;
+      addEventLog(demoTick * 100, "DEMO: Armed (simulated)");
+    }
+    return;
+  }
+  send("Y");
+};
+$("bClr").onclick = () => {
+  if (demoActive) {
+    demoEstop = false;
+    demoArmed = true;
+    addEventLog(demoTick * 100, "DEMO: E-stop cleared (simulated)");
+    return;
+  }
+  send("C");
+};
 
 function handleModeSwitch(btn: HTMLElement): void {
   if (!S) return;
   if (confirmT !== null) {
     clearTimeout(confirmT);
     confirmT = null;
+    if (demoActive) {
+      demoMode = S.mode ? 0 : 1;
+      demoArmed = demoMode === 1;
+      addEventLog(demoTick * 100, `DEMO: Mode switched to ${demoMode ? "DASHBOARD" : "FLYSKY"}`);
+      return;
+    }
     send(`M,${S.mode ? 0 : 1}`);
     return;
   }
@@ -634,7 +672,15 @@ function handleModeSwitch(btn: HTMLElement): void {
 }
 $("bMode").onclick = () => handleModeSwitch($("bMode"));
 $("mobMode").onclick = () => handleModeSwitch($("mobMode"));
-$("lim").onchange = (e) => send(`L,${(e.target as HTMLInputElement).value}`);
+$("lim").onchange = (e) => {
+  const val = Number((e.target as HTMLInputElement).value);
+  if (demoActive) {
+    demoLimit = val;
+    addEventLog(demoTick * 100, `DEMO: Speed cap set to ${val}%`);
+    return;
+  }
+  send(`L,${val}`);
+};
 
 $("bWake").onclick = async () => {
   if (!("wakeLock" in navigator)) {
@@ -880,7 +926,206 @@ $("repExit").onclick = () => {
   connect();
 };
 
-window.setInterval(() => !replayActive && send(`P,${Math.round(performance.now())}`), 2000);
+window.setInterval(() => !replayActive && !demoActive && send(`P,${Math.round(performance.now())}`), 2000);
+
+// ---- Demo / Testing Mode (100% isolated simulated telemetry for presentation)
+function makeDemoHello(): HelloMsg {
+  return {
+    t: "hello",
+    pv: EXPECTED_PV,
+    fw: "1.1.0-m2 (DEMO)",
+    boot: 9999,
+    reset: "simulated-demo",
+    cid: 1,
+    maxpwm: 150,
+    tilt: 45,
+    obs: 25,
+    hb: 800,
+    gw: [4000, 4000, 4000],
+    warm: 60000,
+    pin: 0,
+    txreq: 0,
+    echoblk: 0,
+    armthr: 1600,
+    nvs: 1
+  };
+}
+
+function stepDemo(): void {
+  if (!demoActive || demoPaused) return;
+  demoTick++;
+  const t = demoTick * 0.1;
+
+  // Simulated distance: mostly clear 70..190cm, with a brief 21cm obstacle window every 20s
+  const cycle = t % 20;
+  const distVal = cycle > 15.5 && cycle < 18.0 ? 21.4 : Number((125 + Math.sin(t * 0.4) * 55).toFixed(1));
+  const obs = distVal < 25 ? 1 : 0;
+
+  let lCmd = 0;
+  let rCmd = 0;
+  if (!demoEstop && demoArmed && demoMode === 1) {
+    const cap = Math.round((150 * demoLimit) / 100);
+    if (thr !== 0 || str !== 0) {
+      lCmd = Math.max(-cap, Math.min(cap, Math.round(((thr + str) / 100) * cap)));
+      rCmd = Math.max(-cap, Math.min(cap, Math.round(((thr - str) / 100) * cap)));
+    } else {
+      // Smooth autopilot figure-eight / mine corridor sweep
+      const cruise = 0.72 * cap;
+      const steer = Math.sin(t * 0.55) * 0.35 * cap;
+      lCmd = Math.round(cruise + steer);
+      rCmd = Math.round(cruise - steer);
+    }
+    if (obs && (lCmd > 0 || rCmd > 0)) {
+      lCmd = 0;
+      rCmd = 0;
+    }
+  }
+
+  const tiltDeg = Number(Math.abs(Math.sin(t * 0.45) * 8.5 + Math.cos(t * 0.9) * 2.5).toFixed(1));
+  const mq0 = Math.round(840 + Math.sin(t * 0.25) * 140);
+  const mq1 = Math.round(1160 + Math.cos(t * 0.2) * 180);
+  const mq2 = Math.round(650 + Math.sin(t * 0.35) * 90);
+  const sc = demoEstop || !demoArmed || obs ? 0 : lCmd === 0 && rCmd === 0 ? 1 : 2;
+  const state = sc === 0 ? "STOPPED" : sc === 1 ? "READY" : "DRIVING (demo)";
+  const why = demoEstop
+    ? "E-STOP latched (demo)"
+    : obs
+      ? "Obstacle ahead (demo)"
+      : !demoArmed
+        ? "Disarmed (demo)"
+        : "Simulated mine patrol";
+
+  const tel: TelMsg = {
+    t: "tel",
+    pv: EXPECTED_PV,
+    seq: demoTick,
+    boot: 9999,
+    up: Math.round(t * 1000),
+    mode: demoMode,
+    sc,
+    state,
+    why,
+    est: demoEstop ? 1 : 0,
+    own: 1,
+    arm: demoArmed ? 1 : 0,
+    lim: demoLimit,
+    l: lCmd,
+    r: rCmd,
+    en: sc === 2 ? 1 : 0,
+    ibv: 1,
+    ibf: 18,
+    ibr: 142,
+    iba: 12,
+    ch: [
+      1500,
+      1500,
+      1500 + Math.round(lCmd * 2.4),
+      1500 + Math.round((lCmd - rCmd) * 1.4),
+      2000,
+      1000
+    ],
+    txok: 1,
+    hba: 22,
+    dist: distVal,
+    dage: 24,
+    obs,
+    tilt: tiltDeg,
+    tf: 0,
+    mpu: 1,
+    mage: 12,
+    a: [
+      Number((Math.sin(t * 0.5) * 1.35).toFixed(2)),
+      Number((Math.cos(t * 0.7) * 0.75).toFixed(2)),
+      9.74
+    ],
+    g: [
+      Number((Math.cos(t * 0.8) * 0.08).toFixed(2)),
+      Number((Math.sin(t * 0.6) * 0.06).toFixed(2)),
+      Number(((lCmd - rCmd) * 0.004).toFixed(2))
+    ],
+    mt: Number((31.2 + Math.sin(t * 0.1) * 0.5).toFixed(1)),
+    mq: [mq0, mq1, mq2],
+    mw: 0,
+    gage: 45,
+    wr: 0,
+    heap: 184320,
+    minh: 162400,
+    lhz: 412,
+    lmax: 1840,
+    cli: 1
+  };
+
+  processTelemetry(tel, true);
+  setBadge("link", "DEMO · 10 Hz", "wn", true);
+  $("rtt").textContent = "12 ms";
+  $("trate").textContent = "10.0 Hz";
+}
+
+function enterDemo(): void {
+  if (replayActive) {
+    replayActive = false;
+    replayPlaying = false;
+    if (replayTimer !== null) clearInterval(replayTimer);
+    $("replayBar").style.display = "none";
+  }
+  demoActive = true;
+  demoPaused = false;
+  demoTick = 0;
+  demoEstop = false;
+  demoArmed = true;
+  demoMode = 1;
+  demoLimit = 65;
+  if (demoTimer !== null) clearInterval(demoTimer);
+  if (reconT !== null) clearTimeout(reconT);
+  if (ws) {
+    ws.onclose = null;
+    ws.close();
+    ws = null;
+  }
+  finishBoot();
+  const hello = makeDemoHello();
+  H = hello;
+  S = null;
+  cid = hello.cid;
+  ptilt = null;
+  mind = null;
+  incidents.length = 0;
+  $("incidents").innerHTML = "";
+  $("log").innerHTML = "";
+  resetGraphBuffer(graphBuf);
+  renderHello(hello);
+  addEventLog(0, "DEMO MODE started — simulated telemetry, no rover connected");
+  $("ban").style.display = "none";
+  $("demoBar").style.display = "flex";
+  $("demoPause").textContent = "Pause";
+  stepDemo();
+  demoTimer = window.setInterval(stepDemo, 100);
+}
+
+function exitDemo(): void {
+  demoActive = false;
+  demoPaused = false;
+  if (demoTimer !== null) {
+    clearInterval(demoTimer);
+    demoTimer = null;
+  }
+  $("demoBar").style.display = "none";
+  S = null;
+  H = null;
+  booted = false;
+  const b = $("boot");
+  b.style.display = "flex";
+  b.classList.remove("done");
+  resetGraphBuffer(graphBuf);
+  connect();
+}
+
+$("bDemo").onclick = () => enterDemo();
+$("demoPause").onclick = () => {
+  demoPaused = !demoPaused;
+  $("demoPause").textContent = demoPaused ? "Resume" : "Pause";
+};
+$("demoExit").onclick = () => exitDemo();
 
 // ---- Live Drive Rover Visualizer (Drive tab)
 let drvScroll = 0;

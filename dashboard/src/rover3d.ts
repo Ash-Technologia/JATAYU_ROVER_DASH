@@ -19,6 +19,9 @@ export class Rover3DViewer {
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
+  private grid: THREE.GridHelper;
+  private gridOffX = 0;
+  private gridOffZ = 0;
   private rover: THREE.Group;
   private sprocketsL: THREE.Mesh[] = [];
   private sprocketsR: THREE.Mesh[] = [];
@@ -99,9 +102,9 @@ export class Rover3DViewer {
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(18, 36, 0x94a3b8, 0xe2e8f0);
-    grid.position.y = 0.002;
-    this.scene.add(grid);
+    this.grid = new THREE.GridHelper(18, 36, 0x94a3b8, 0xe2e8f0);
+    this.grid.position.y = 0.002;
+    this.scene.add(this.grid);
 
     // Rover Assembly
     this.rover = new THREE.Group();
@@ -283,11 +286,27 @@ export class Rover3DViewer {
       const targetTilt = THREE.MathUtils.degToRad(Math.min(45, Math.max(0, this.state.tiltDeg)));
       this.rover.rotation.z += (targetTilt - this.rover.rotation.z) * 0.12;
 
-      // Rotate sprockets proportionally to commanded PWM
+      // Rotate sprockets proportionally to commanded PWM and scroll 3D ground plane
       const wL = (this.state.leftCmd / 150) * 6 * dt;
       const wR = (this.state.rightCmd / 150) * 6 * dt;
       this.sprocketsL.forEach((m) => (m.rotation.z -= wL));
       this.sprocketsR.forEach((m) => (m.rotation.z -= wR));
+
+      const fwd = ((this.state.leftCmd + this.state.rightCmd) * 0.5) / 150;
+      const yawRate = ((this.state.rightCmd - this.state.leftCmd) / 150) * 1.15;
+      if (Math.abs(yawRate) > 0.001) {
+        this.rover.rotation.y += yawRate * dt;
+      } else if (this.state.leftCmd === 0 && this.state.rightCmd === 0 && !this.state.connected) {
+        this.rover.rotation.y += (0 - this.rover.rotation.y) * 0.05;
+      }
+      if (Math.abs(fwd) > 0.001) {
+        const speed = fwd * 2.4 * dt;
+        const yaw = this.rover.rotation.y;
+        this.gridOffX = (((this.gridOffX - Math.cos(yaw) * speed) % 0.5) + 0.5) % 0.5;
+        this.gridOffZ = (((this.gridOffZ + Math.sin(yaw) * speed) % 0.5) + 0.5) % 0.5;
+        this.grid.position.x = this.gridOffX;
+        this.grid.position.z = this.gridOffZ;
+      }
 
       // Ultrasonic schematic cone color & scale
       if (!this.state.connected || this.state.distCm === null) {

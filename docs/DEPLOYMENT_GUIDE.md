@@ -54,3 +54,18 @@ This outputs a `151 KB` gzipped bundle into `firmware/JATAYU_ESP32_Final/dashboa
    - Click **`Arm`** (keep the joystick centred)
 5. Drive using the **virtual gimbal**, **WASD / Arrow keys**, or a **USB/Bluetooth gamepad** (`Space` triggers **E-STOP**).
 6. For offline UI demos without the ESP32 powered on, run `npm run dev` inside `dashboard/` and use **Load replay file**.
+
+---
+
+## 6. Hosting the Dashboard on Vercel (Demo & Replay Mode)
+1. Go to **vercel.com** → **Add New Project** → import **`Ash-Technologia/JATAYU_ROVER_DASH`**.
+2. Set the project configuration:
+   - **Root Directory:** `dashboard`
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+3. Click **Deploy**.
+4. **Important Live-Connection Note:**
+   - Vercel serves over **HTTPS**, and browsers block insecure `ws://192.168.4.1/ws` WebSockets from HTTPS pages (Mixed Content). Also, while connected to `JATAYU-Rover` WiFi, there is no internet access to reach Vercel.
+   - Use the **Vercel URL** for **public demos, UI showcase, and Replay Mode** (load any exported `.json` session file).
+   - Use **`http://192.168.4.1`** (served directly from ESP32 flash) for **live rover driving**.
