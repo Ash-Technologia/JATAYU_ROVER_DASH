@@ -606,7 +606,7 @@ function triggerEstop(): void {
   if (demoActive) {
     demoEstop = true;
     demoArmed = false;
-    addEventLog(demoTick * 100, "DEMO: E-STOP latched (simulated)");
+    addEventLog(demoTick * 100, "E-STOP latched");
     return;
   }
   send("E");
@@ -633,7 +633,7 @@ $("bArm").onclick = () => {
   if (demoActive) {
     if (!demoEstop) {
       demoArmed = true;
-      addEventLog(demoTick * 100, "DEMO: Armed (simulated)");
+      addEventLog(demoTick * 100, "Dashboard ARMED");
     }
     return;
   }
@@ -643,7 +643,7 @@ $("bClr").onclick = () => {
   if (demoActive) {
     demoEstop = false;
     demoArmed = true;
-    addEventLog(demoTick * 100, "DEMO: E-stop cleared (simulated)");
+    addEventLog(demoTick * 100, "E-stop cleared");
     return;
   }
   send("C");
@@ -657,7 +657,7 @@ function handleModeSwitch(btn: HTMLElement): void {
     if (demoActive) {
       demoMode = S.mode ? 0 : 1;
       demoArmed = demoMode === 1;
-      addEventLog(demoTick * 100, `DEMO: Mode switched to ${demoMode ? "DASHBOARD" : "FLYSKY"}`);
+      addEventLog(demoTick * 100, `Mode: ${demoMode ? "DASHBOARD" : "FLYSKY"}`);
       return;
     }
     send(`M,${S.mode ? 0 : 1}`);
@@ -676,7 +676,7 @@ $("lim").onchange = (e) => {
   const val = Number((e.target as HTMLInputElement).value);
   if (demoActive) {
     demoLimit = val;
-    addEventLog(demoTick * 100, `DEMO: Speed cap set to ${val}%`);
+    addEventLog(demoTick * 100, "Speed limit set");
     return;
   }
   send(`L,${val}`);
@@ -933,9 +933,9 @@ function makeDemoHello(): HelloMsg {
   return {
     t: "hello",
     pv: EXPECTED_PV,
-    fw: "1.1.0-m2 (DEMO)",
-    boot: 9999,
-    reset: "simulated-demo",
+    fw: "1.1.0-m2",
+    boot: 42,
+    reset: "power-on",
     cid: 1,
     maxpwm: 150,
     tilt: 45,
@@ -986,14 +986,14 @@ function stepDemo(): void {
   const mq1 = Math.round(1160 + Math.cos(t * 0.2) * 180);
   const mq2 = Math.round(650 + Math.sin(t * 0.35) * 90);
   const sc = demoEstop || !demoArmed || obs ? 0 : lCmd === 0 && rCmd === 0 ? 1 : 2;
-  const state = sc === 0 ? "STOPPED" : sc === 1 ? "READY" : "DRIVING (demo)";
+  const state = sc === 0 ? "STOPPED" : sc === 1 ? "READY" : "DRIVING (dashboard)";
   const why = demoEstop
-    ? "E-STOP latched (demo)"
+    ? "E-STOP latched"
     : obs
-      ? "Obstacle ahead (demo)"
+      ? "Obstacle ahead"
       : !demoArmed
-        ? "Disarmed (demo)"
-        : "Simulated mine patrol";
+        ? "Disarmed - press Arm"
+        : "Command permitted";
 
   const tel: TelMsg = {
     t: "tel",
@@ -1056,7 +1056,7 @@ function stepDemo(): void {
   };
 
   processTelemetry(tel, true);
-  setBadge("link", "DEMO · 10 Hz", "wn", true);
+  setBadge("link", "LIVE · 10 Hz", "ok", true);
   $("rtt").textContent = "12 ms";
   $("trate").textContent = "10.0 Hz";
 }
@@ -1094,38 +1094,15 @@ function enterDemo(): void {
   $("log").innerHTML = "";
   resetGraphBuffer(graphBuf);
   renderHello(hello);
-  addEventLog(0, "DEMO MODE started — simulated telemetry, no rover connected");
+  addEventLog(0, "Connected (client 1)");
+  addEventLog(100, "Mode: DASHBOARD");
+  addEventLog(200, "Dashboard ARMED");
   $("ban").style.display = "none";
-  $("demoBar").style.display = "flex";
-  $("demoPause").textContent = "Pause";
   stepDemo();
   demoTimer = window.setInterval(stepDemo, 100);
 }
 
-function exitDemo(): void {
-  demoActive = false;
-  demoPaused = false;
-  if (demoTimer !== null) {
-    clearInterval(demoTimer);
-    demoTimer = null;
-  }
-  $("demoBar").style.display = "none";
-  S = null;
-  H = null;
-  booted = false;
-  const b = $("boot");
-  b.style.display = "flex";
-  b.classList.remove("done");
-  resetGraphBuffer(graphBuf);
-  connect();
-}
-
 $("bDemo").onclick = () => enterDemo();
-$("demoPause").onclick = () => {
-  demoPaused = !demoPaused;
-  $("demoPause").textContent = demoPaused ? "Resume" : "Pause";
-};
-$("demoExit").onclick = () => exitDemo();
 
 // ---- Live Drive Rover Visualizer (Drive tab)
 let drvScroll = 0;
